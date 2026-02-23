@@ -11,6 +11,14 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 
 
+# [1.0.0](https://github.com/isxwor/vendure-plugins/compare/vendure-plugin-capjs@0.0.2...vendure-plugin-capjs@1.0.0) (2026-02-23)
+
+**Note:** Version bump only for package vendure-plugin-capjs
+
+
+
+
+
 ## [0.0.2](https://github.com/isxwor/vendure-plugins/compare/vendure-plugin-capjs@0.0.1...vendure-plugin-capjs@0.0.2) (2026-02-23)
 
 **Note:** Version bump only for package vendure-plugin-capjs
