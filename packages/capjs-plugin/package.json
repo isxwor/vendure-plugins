@@ -1,7 +1,9 @@
 {
     "name": "vendure-plugin-capjs",
     "version": "0.0.1",
-    "license": "GPL-3.0-or-later",
+    "description": "A Vendure plugin that integrates Cap.js for privacy-focused, lightweight CAPTCHA protection. Provides challenge/redeem endpoints and a guard decorator for protecting GraphQL mutations.",
+    "license": "MIT",
+    "private": false,
     "main": "lib/index.js",
     "types": "lib/index.d.ts",
     "files": [
@@ -16,7 +18,6 @@
         "lint": "eslint .",
         "test": "vitest --run"
     },
-    "private": true,
     "peerDependencies": {
         "@cap.js/server": "^4.0.5",
         "@google-cloud/pubsub": ">=4.0.0",
@@ -33,5 +34,11 @@
         "rimraf": "^5.0.5",
         "supertest": "^7.2.2",
         "typescript": "5.8.2"
-    }
+    },
+    "keywords": [
+        "vendure",
+        "vendure-plugin",
+        "capjs",
+        "captcha"
+    ]
 }
