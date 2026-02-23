@@ -31,6 +31,31 @@ export const config: VendureConfig = {
 };
 ```
 
+## Database Migration
+
+This plugin adds new entities (`CapjsChallenges` and `CapjsToken`) to your database. After adding the plugin to your config, you need to generate and run a database migration:
+
+```bash
+# Generate the migration
+npm run migration:generate capjs-plugin
+
+# Run the migration
+npm run migration:run
+```
+
+Make sure your Vendure config has migrations enabled:
+
+```typescript
+export const config: VendureConfig = {
+    // ... other config
+    dbConnectionOptions: {
+        // ... other options
+        migrations: [/* your migrations */],
+        migrationsRun: false, // Set to true to run migrations automatically on startup
+    },
+};
+```
+
 ## Usage
 
 ### REST Endpoints
