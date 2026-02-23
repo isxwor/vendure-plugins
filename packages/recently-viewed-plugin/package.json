@@ -1,0 +1,40 @@
+{
+    "name": "vendure-plugin-recently-viewed",
+    "version": "1.0.0",
+    "description": "A Vendure plugin to track recently viewed products.",
+    "license": "MIT",
+    "private": false,
+    "main": "lib/index.js",
+    "types": "lib/index.d.ts",
+    "files": [
+        "lib/**/*"
+    ],
+    "scripts": {
+        "watch": "tsc -p ./tsconfig.build.json --watch",
+        "build": "rimraf lib && tsc -p ./tsconfig.build.json",
+        "codegen": "ts-node generate-types.ts",
+        "e2e": "cross-env PACKAGE=payments-plugin vitest --config ../../e2e-common/vitest.config.mts --run",
+        "e2e:watch": "cross-env PACKAGE=payments-plugin vitest --config ../../e2e-common/vitest.config.mts",
+        "ci": "npm run build",
+        "lint": "eslint .",
+        "test": "vitest --run"
+    },
+    "peerDependencies": {
+        "@cap.js/server": "^4.0.5",
+        "@google-cloud/pubsub": ">=4.0.0",
+        "@vendure/common": ">=3.0.0",
+        "@vendure/core": ">=3.0.0"
+    },
+    "devDependencies": {
+        "@vendure/common": "^3.5.3",
+        "@vendure/core": "^3.5.3",
+        "@vendure/testing": "^3.5.3",
+        "rimraf": "^5.0.5",
+        "typescript": "5.8.2"
+    },
+    "keywords": [
+        "vendure",
+        "vendure-plugin",
+        "recently-viewed"
+    ]
+}
