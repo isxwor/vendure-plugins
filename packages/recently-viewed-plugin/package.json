@@ -20,8 +20,6 @@
         "test": "vitest --run"
     },
     "peerDependencies": {
-        "@cap.js/server": "^4.0.5",
-        "@google-cloud/pubsub": ">=4.0.0",
         "@vendure/common": ">=3.0.0",
         "@vendure/core": ">=3.0.0"
     },
