@@ -1,6 +1,6 @@
 {
     "name": "vendure-plugin-recently-viewed",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "A Vendure plugin to track recently viewed products.",
     "license": "MIT",
     "private": false,
