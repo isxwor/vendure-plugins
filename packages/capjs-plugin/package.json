@@ -1,6 +1,6 @@
 {
     "name": "vendure-plugin-capjs",
-    "version": "0.0.0",
+    "version": "0.0.1",
     "license": "GPL-3.0-or-later",
     "main": "lib/index.js",
     "types": "lib/index.d.ts",
