@@ -18,14 +18,14 @@
         "lint": "eslint .",
         "test": "vitest --run"
     },
+    "dependencies": {
+        "@cap.js/server": "^4.0.5"
+    },
     "peerDependencies": {
-        "@cap.js/server": "^4.0.5",
-        "@google-cloud/pubsub": ">=4.0.0",
         "@vendure/common": ">=3.0.0",
         "@vendure/core": ">=3.0.0"
     },
     "devDependencies": {
-        "@google-cloud/pubsub": "^4.11.0",
         "@nestjs/testing": "^11.1.13",
         "@types/supertest": "^6.0.3",
         "@vendure/common": "^3.5.3",
