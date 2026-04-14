@@ -11,7 +11,7 @@
     "dependencies": {
         "@vendure/asset-server-plugin": "^3.5.3",
         "@vendure/common": "^3.5.3",
-        "@vendure/core": "^3.5.3",
+        "@vendure/core": "^3.5.7",
         "@vendure/graphiql-plugin": "^3.5.3",
         "@vendure/testing": "^3.5.3",
         "better-sqlite3": "^11.0.0",

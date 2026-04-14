@@ -29,7 +29,7 @@
         "@nestjs/testing": "^11.1.13",
         "@types/supertest": "^6.0.3",
         "@vendure/common": "^3.5.3",
-        "@vendure/core": "^3.5.3",
+        "@vendure/core": "^3.5.7",
         "@vendure/testing": "^3.5.3",
         "rimraf": "^5.0.5",
         "supertest": "^7.2.2",
