@@ -12,8 +12,8 @@
     "scripts": {
         "watch": "tsc -p ./tsconfig.build.json --watch",
         "build": "rimraf lib && tsc -p ./tsconfig.build.json",
-        "e2e": "cross-env PACKAGE=payments-plugin vitest --config ../../e2e-common/vitest.config.mts --run",
-        "e2e:watch": "cross-env PACKAGE=payments-plugin vitest --config ../../e2e-common/vitest.config.mts",
+        "e2e": "cross-env PACKAGE=capjs-plugin vitest --config ../../e2e-common/vitest.config.mts --run",
+        "e2e:watch": "cross-env PACKAGE=capjs-plugin vitest --config ../../e2e-common/vitest.config.mts",
         "ci": "npm run build",
         "lint": "eslint .",
         "test": "vitest --run"
