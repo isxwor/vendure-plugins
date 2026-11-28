@@ -24,9 +24,9 @@
         "@vendure/core": ">=3.0.0"
     },
     "devDependencies": {
-        "@vendure/common": "^3.5.3",
-        "@vendure/core": "^3.5.3",
-        "@vendure/testing": "^3.5.3",
+        "@vendure/common": "^3.8.2",
+        "@vendure/core": "^3.8.2",
+        "@vendure/testing": "^3.8.2",
         "rimraf": "^5.0.5",
         "typescript": "5.8.2"
     },

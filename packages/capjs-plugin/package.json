@@ -26,11 +26,11 @@
         "@vendure/core": ">=3.0.0"
     },
     "devDependencies": {
-        "@nestjs/testing": "^11.1.13",
+        "@nestjs/testing": "^12.6.3",
         "@types/supertest": "^6.0.3",
-        "@vendure/common": "^3.5.3",
-        "@vendure/core": "^3.5.3",
-        "@vendure/testing": "^3.5.3",
+        "@vendure/common": "^3.8.2",
+        "@vendure/core": "^3.8.2",
+        "@vendure/testing": "^3.8.2",
         "rimraf": "^5.0.5",
         "supertest": "^7.2.2",
         "typescript": "5.8.2"
