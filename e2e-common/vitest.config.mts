@@ -11,7 +11,7 @@ export default defineConfig({
          */
         testTimeout: process.env.E2E_DEBUG ? 1800 * 1000 : process.env.CI ? 30 * 1000 : 15 * 1000,
         typecheck: {
-            tsconfig: path.join(__dirname, 'tsconfig.e2e.json'),
+            tsconfig: path.join(import.meta.dirname, 'tsconfig.e2e.json'),
         },
         allowOnly: true,
         passWithNoTests: true,
