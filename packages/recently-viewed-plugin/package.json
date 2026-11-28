@@ -12,7 +12,8 @@
     "main": "lib/index.js",
     "types": "lib/index.d.ts",
     "files": [
-        "lib/**/*"
+        "lib/**/*",
+        "CHANGELOG.md"
     ],
     "scripts": {
         "watch": "tsc -p ./tsconfig.build.json --watch",
