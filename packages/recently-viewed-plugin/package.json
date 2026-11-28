@@ -27,7 +27,7 @@
         "@vendure/common": "^3.8.2",
         "@vendure/core": "^3.8.2",
         "@vendure/testing": "^3.8.2",
-        "rimraf": "^5.0.5",
+        "rimraf": "^6.1.4",
         "typescript": "5.8.2"
     },
     "keywords": [
