@@ -14,6 +14,7 @@ export default defineConfig({
             tsconfig: path.join(__dirname, 'tsconfig.e2e.json'),
         },
         allowOnly: true,
+        passWithNoTests: true,
     },
     plugins: [
         // SWC required to support decorators used in test plugins

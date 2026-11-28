@@ -17,7 +17,7 @@
         "e2e:watch": "cross-env PACKAGE=recently-viewed-plugin vitest --config ../../e2e-common/vitest.config.mts",
         "ci": "npm run build",
         "lint": "eslint .",
-        "test": "vitest --run"
+        "test": "vitest --run --passWithNoTests"
     },
     "peerDependencies": {
         "@vendure/common": ">=3.0.0",
