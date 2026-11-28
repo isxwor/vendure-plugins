@@ -3,6 +3,11 @@
     "version": "1.0.2",
     "description": "A Vendure plugin that integrates Cap.js for privacy-focused, lightweight CAPTCHA protection. Provides challenge/redeem endpoints and a guard decorator for protecting GraphQL mutations.",
     "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/isxwor/vendure-plugins.git",
+        "directory": "packages/capjs-plugin"
+    },
     "private": false,
     "main": "lib/index.js",
     "types": "lib/index.d.ts",
