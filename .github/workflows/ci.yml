@@ -1,0 +1,68 @@
+name: CI
+
+on:
+    pull_request:
+        paths-ignore: ['**.md']
+    push:
+        branches: [main]
+        paths-ignore: ['**.md']
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+    contents: read
+
+jobs:
+    lint:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+            - uses: ./.github/actions/setup
+            - run: bun run lint
+
+    build:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+            - uses: ./.github/actions/setup
+            - run: bun run build
+
+    test:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+            - uses: ./.github/actions/setup
+            - run: bun run test
+
+    e2e-packages:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        outputs:
+            packages: ${{ steps.list.outputs.packages }}
+        steps:
+            - uses: actions/checkout@v7
+            - id: list
+              run: echo "packages=$(find packages -mindepth 2 -maxdepth 2 -type d -name e2e | cut -d/ -f2 | jq -Rsc 'split("\n") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
+
+    e2e:
+        needs: e2e-packages
+        if: needs.e2e-packages.outputs.packages != '[]'
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix:
+                package: ${{ fromJSON(needs.e2e-packages.outputs.packages) }}
+        name: e2e (${{ matrix.package }})
+        steps:
+            - uses: actions/checkout@v7
+            - uses: ./.github/actions/setup
+            - run: bun run e2e
+              working-directory: packages/${{ matrix.package }}
+              env:
+                  CI: true
