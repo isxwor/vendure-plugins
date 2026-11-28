@@ -39,6 +39,18 @@ jobs:
             - uses: ./.github/actions/setup
             - run: bun run test
 
+    dashboard:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        defaults:
+            run:
+                working-directory: dev-server
+        steps:
+            - uses: actions/checkout@v7
+            - uses: ./.github/actions/setup
+            - run: bun run dashboard:build
+            - run: bun run dashboard:typecheck
+
     e2e-packages:
         runs-on: ubuntu-latest
         timeout-minutes: 5
