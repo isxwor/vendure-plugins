@@ -14,3 +14,7 @@ __data__/
 dev-server/assets/
 dev-server/vendure.sqlite
 dev-server/import-assets/
+
+dev-server/dist/
+dev-server/gql/
+.vendure/

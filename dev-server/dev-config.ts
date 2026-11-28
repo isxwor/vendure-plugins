@@ -1,4 +1,5 @@
 import { AssetServerPlugin } from '@vendure/asset-server-plugin';
+import { DashboardPlugin } from '@vendure/dashboard/plugin';
 import {
     DefaultJobQueuePlugin,
     DefaultLogger,
@@ -16,6 +17,7 @@ import { DataSourceOptions } from 'typeorm';
 // Uncomment the plugins you want to work on:
 
 import { CapjsPlugin } from '../packages/capjs-plugin';
+import { PasskeyAuthPlugin } from '../packages/passkey-auth-plugin';
 
 /**
  * Dev server config for testing plugins during development.
@@ -23,7 +25,9 @@ import { CapjsPlugin } from '../packages/capjs-plugin';
  * Usage:
  *   1. Uncomment the plugin imports above that you want to test
  *   2. Add them to the `plugins` array below
- *   3. Run `npm run populate` then `npm run dev`
+ *   3. Run `bun run populate` (again after enabling a plugin with entities) then `bun run dev`
+ *   4. For plugins with dashboard extensions, run `bun run dashboard:build` (or `dashboard:dev`)
+ *      and open http://localhost:3000/dashboard
  */
 export const devConfig: VendureConfig = {
     apiOptions: {
@@ -65,11 +69,16 @@ export const devConfig: VendureConfig = {
         }),
         DefaultSearchPlugin.init({ bufferUpdates: false, indexStockStatus: false }),
         DefaultJobQueuePlugin.init({}),
+        DashboardPlugin.init({
+            route: 'dashboard',
+            appDir: path.join(__dirname, 'dist/dashboard'),
+        }),
 
         // --- plugins ---
         // Uncomment plugins you want to develop/test:
 
         // CapjsPlugin.init({}),
+        PasskeyAuthPlugin.init({ rpName: 'Vendure Plugins Dev' }),
     ],
 };
 
