@@ -1,0 +1,33 @@
+name: Release
+
+# Publishes every package whose package.json version is not yet on npm,
+# after CI passes on main. Version locally with `bunx lerna version` and merge.
+# Auth is npm trusted publishing (OIDC): no NPM_TOKEN secret.
+
+on:
+    workflow_run:
+        workflows: [CI]
+        types: [completed]
+        branches: [main]
+    workflow_dispatch:
+
+concurrency:
+    group: release
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+    id-token: write
+
+jobs:
+    publish:
+        if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+            - uses: ./.github/actions/setup
+            - run: bun run build
+            - run: bunx lerna publish from-package --yes
