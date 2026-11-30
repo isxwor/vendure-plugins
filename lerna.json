@@ -4,6 +4,7 @@
     "npmClient": "bun",
     "command": {
         "version": {
+            "npmClient": "npm",
             "push": false,
             "conventionalCommits": true,
             "message": "chore: version packages"
