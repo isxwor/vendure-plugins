@@ -14,6 +14,7 @@ import {
     AdministratorService,
     ConfigService,
     EntityNotFoundError,
+    EventBus,
     ForbiddenError,
     ID,
     Logger,
@@ -28,6 +29,7 @@ import {
 
 import { loggerCtx, PASSKEY_AUTH_PLUGIN_OPTIONS } from '../constants';
 import { PasskeyCredential } from '../entities/passkey-credential.entity';
+import { PasskeyEvent } from '../passkey.event';
 import { RegisterPasskeyInput, ResolvedPasskeyAuthPluginOptions, UpdatePasskeyInput } from '../types';
 
 import { PasskeyChallengeService } from './passkey-challenge.service';
@@ -53,6 +55,7 @@ export class PasskeyService {
         private connection: TransactionalConnection,
         private administratorService: AdministratorService,
         private configService: ConfigService,
+        private eventBus: EventBus,
         private challengeService: PasskeyChallengeService,
     ) {}
 
@@ -138,6 +141,7 @@ export class PasskeyService {
                 lastUsedAt: null,
             }),
         );
+        await this.eventBus.publish(new PasskeyEvent(ctx, passkey, 'created', { name }));
         return passkey;
     }
 
@@ -148,16 +152,21 @@ export class PasskeyService {
             throw new UserInputError('The name must not be empty');
         }
         const passkey = await this.getOwned(ctx, userId, input.id);
-        return this.repository(ctx).save(patchEntity(passkey, { name }));
+        const updated = await this.repository(ctx).save(patchEntity(passkey, { name }));
+        await this.eventBus.publish(new PasskeyEvent(ctx, updated, 'updated', { name }));
+        return updated;
     }
 
     /** Deletes one of a User's passkeys. */
     async delete(ctx: RequestContext, userId: ID, id: ID): Promise<void> {
         const passkey = await this.getOwned(ctx, userId, id);
+        // remove() clears the id, so keep a copy for the event.
+        const deleted = new PasskeyCredential(passkey);
         await this.repository(ctx).remove(passkey);
+        await this.eventBus.publish(new PasskeyEvent(ctx, deleted, 'deleted', id));
     }
 
-    /** Deletes all of a User's passkeys. */
+    /** Deletes all of a User's passkeys, without publishing events. */
     async deleteAllByUserId(ctx: RequestContext, userId: ID): Promise<void> {
         await this.repository(ctx).delete({ userId });
     }

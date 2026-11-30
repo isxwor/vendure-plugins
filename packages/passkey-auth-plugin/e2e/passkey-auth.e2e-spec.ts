@@ -1,6 +1,7 @@
 import { SUPER_ADMIN_USER_IDENTIFIER, SUPER_ADMIN_USER_PASSWORD } from '@vendure/common/lib/shared-constants';
 import {
     AuthenticationStrategy,
+    EventBus,
     ID,
     Injector,
     mergeConfig,
@@ -19,6 +20,7 @@ import { TEST_SETUP_TIMEOUT_MS, testConfig } from '../../../e2e-common/test-conf
 import { PasskeyChallenge } from '../src/entities/passkey-challenge.entity';
 import { PasskeyCredential } from '../src/entities/passkey-credential.entity';
 import { PasskeyAuthPlugin } from '../src/passkey-auth.plugin';
+import { PasskeyEvent } from '../src/passkey.event';
 
 import { FakeAuthenticator } from './fake-authenticator';
 
@@ -136,9 +138,20 @@ describe('passkey auth plugin', () => {
     const OTHER_EMAIL = 'other@test.com';
     const OTHER_PASSWORD = 'other-password';
     let otherAdminId: string;
+    const events: PasskeyEvent[] = [];
+
+    /** The PasskeyEvents published since the last call. Events go out after the transaction commits. */
+    async function takeEvents(expected: number) {
+        for (let i = 0; i < 20 && events.length < expected; i++) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+        return events.splice(0);
+    }
 
     beforeAll(async () => {
         await server.init({ initialData, customerCount: 0 });
+        server.app.get(EventBus).ofType(PasskeyEvent).subscribe(event => events.push(event));
         adminClient.setHeader('Origin', ORIGIN);
         await adminClient.asSuperAdmin();
         const { createAdministrator } = await adminClient.query(CREATE_ADMIN, {
@@ -236,6 +249,10 @@ describe('passkey auth plugin', () => {
 
             const { activeAdministratorPasskeys } = await adminClient.query(LIST);
             expect(activeAdministratorPasskeys.map((p: any) => p.id)).toEqual([passkey.id]);
+
+            const published = await takeEvents(1);
+            expect(published.map(e => [e.type, e.input])).toEqual([['created', { name: 'Laptop' }]]);
+            expect(published[0].entity.credentialId).toBe(superadminKey.credentialId);
         });
 
         it('cannot use the same options twice', async () => {
@@ -321,6 +338,7 @@ describe('passkey auth plugin', () => {
             await adminClient.asSuperAdmin();
             const { activeAdministratorPasskeys } = await adminClient.query(LIST);
             superadminPasskeyId = activeAdministratorPasskeys.find((p: any) => p.name === 'Laptop').id;
+            events.splice(0);
         });
 
         it('lists only the signed-in administrator’s passkeys', async () => {
@@ -344,6 +362,7 @@ describe('passkey auth plugin', () => {
             await adminClient.asSuperAdmin();
             const { activeAdministratorPasskeys } = await adminClient.query(LIST);
             expect(activeAdministratorPasskeys.map((p: any) => p.id)).toContain(superadminPasskeyId);
+            expect(await takeEvents(0)).toEqual([]);
         });
 
         it('renames and deletes its own passkey', async () => {
@@ -355,6 +374,15 @@ describe('passkey auth plugin', () => {
             expect(renamePasskey.name).toBe('Phone');
             const { deletePasskey } = await adminClient.query(DELETE, { id: superadminPasskeyId });
             expect(deletePasskey).toBe(true);
+
+            const published = await takeEvents(2);
+            expect(published.map(e => [e.type, e.input])).toEqual([
+                ['updated', { name: 'Phone' }],
+                ['deleted', published[1].entity.id],
+            ]);
+            expect(published[1].entity.id).toBeDefined();
+            expect(published[1].entity.credentialId).toBe(superadminKey.credentialId);
+
             const { authenticate } = await signIn(superadminKey);
             expect(authenticate.errorCode).toBe('INVALID_CREDENTIALS_ERROR');
         });
@@ -367,8 +395,10 @@ describe('passkey auth plugin', () => {
             await register(key, OTHER_PASSWORD);
 
             await adminClient.asSuperAdmin();
+            events.splice(0);
             await adminClient.query(DELETE_ADMIN, { id: otherAdminId });
             await new Promise(resolve => setTimeout(resolve, 200));
+            expect(await takeEvents(0)).toEqual([]);
 
             const rows = await server.app
                 .get(TransactionalConnection)
