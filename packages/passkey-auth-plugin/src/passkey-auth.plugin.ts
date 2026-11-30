@@ -11,6 +11,7 @@ import {
 } from './constants';
 import { PasskeyChallenge } from './entities/passkey-challenge.entity';
 import { PasskeyCredential } from './entities/passkey-credential.entity';
+import { PasskeyChallengeService } from './services/passkey-challenge.service';
 import { PasskeyService } from './services/passkey.service';
 import { PasskeyAuthenticationStrategy } from './strategy/passkey-authentication-strategy';
 import { PasskeyAuthPluginOptions, ResolvedPasskeyAuthPluginOptions } from './types';
@@ -29,6 +30,7 @@ import { PasskeyAuthPluginOptions, ResolvedPasskeyAuthPluginOptions } from './ty
     providers: [
         { provide: PASSKEY_AUTH_PLUGIN_OPTIONS, useFactory: () => PasskeyAuthPlugin.options },
         PasskeyService,
+        PasskeyChallengeService,
     ],
     adminApiExtensions: {
         schema: adminApiExtensions,
@@ -84,7 +86,7 @@ export class PasskeyAuthPlugin implements OnApplicationBootstrap {
                 return;
             }
             this.passkeyService
-                .deleteAllForUser(event.ctx, event.entity.user.id)
+                .deleteAllByUserId(event.ctx, event.entity.user.id)
                 .catch(e =>
                     Logger.error(`Could not delete passkeys of a deleted administrator`, loggerCtx, e?.stack),
                 );
