@@ -1,6 +1,6 @@
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
-import { Allow, Ctx, ID, Permission, RequestContext, Transaction } from '@vendure/core';
+import { Allow, Ctx, ForbiddenError, ID, Permission, RequestContext, Transaction } from '@vendure/core';
 
 import { PasskeyCredential } from '../entities/passkey-credential.entity';
 import { PasskeyService } from '../services/passkey.service';
@@ -16,14 +16,14 @@ export class PasskeyAdminResolver {
     @Query()
     @Allow(Permission.Authenticated)
     activeAdministratorPasskeys(@Ctx() ctx: RequestContext): Promise<PasskeyCredential[]> {
-        return this.passkeyService.findOwn(ctx);
+        return this.passkeyService.findAllByUserId(ctx, activeUserId(ctx));
     }
 
     @Mutation()
     @Transaction()
     @Allow(Permission.Authenticated)
     generatePasskeyRegistrationOptions(@Ctx() ctx: RequestContext) {
-        return this.passkeyService.generateRegistrationOptions(ctx);
+        return this.passkeyService.generateRegistrationOptions(ctx, activeUserId(ctx));
     }
 
     @Mutation()
@@ -34,7 +34,7 @@ export class PasskeyAdminResolver {
         @Args()
         args: { response: RegistrationResponseJSON; name?: string | null; currentPassword?: string | null },
     ): Promise<PasskeyCredential> {
-        return this.passkeyService.verifyRegistration(ctx, args.response, args.name, args.currentPassword);
+        return this.passkeyService.register(ctx, activeUserId(ctx), args);
     }
 
     @Mutation()
@@ -44,14 +44,15 @@ export class PasskeyAdminResolver {
         @Ctx() ctx: RequestContext,
         @Args() args: { id: ID; name: string },
     ): Promise<PasskeyCredential> {
-        return this.passkeyService.rename(ctx, args.id, args.name);
+        return this.passkeyService.update(ctx, activeUserId(ctx), args);
     }
 
     @Mutation()
     @Transaction()
     @Allow(Permission.Authenticated)
-    deletePasskey(@Ctx() ctx: RequestContext, @Args() args: { id: ID }): Promise<boolean> {
-        return this.passkeyService.delete(ctx, args.id);
+    async deletePasskey(@Ctx() ctx: RequestContext, @Args() args: { id: ID }): Promise<boolean> {
+        await this.passkeyService.delete(ctx, activeUserId(ctx), args.id);
+        return true;
     }
 
     @Mutation()
@@ -60,4 +61,11 @@ export class PasskeyAdminResolver {
     generatePasskeyAuthenticationOptions(@Ctx() ctx: RequestContext) {
         return this.passkeyService.generateAuthenticationOptions(ctx);
     }
+}
+
+function activeUserId(ctx: RequestContext): ID {
+    if (ctx.activeUserId == null) {
+        throw new ForbiddenError();
+    }
+    return ctx.activeUserId;
 }

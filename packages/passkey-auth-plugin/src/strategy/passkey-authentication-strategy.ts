@@ -61,6 +61,6 @@ export class PasskeyAuthenticationStrategy implements AuthenticationStrategy<Pas
         } catch {
             return false;
         }
-        return this.passkeyService.verifyAuthentication(ctx, data.challengeId, response);
+        return this.passkeyService.authenticate(ctx, data.challengeId, response);
     }
 }

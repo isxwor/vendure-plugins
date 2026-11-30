@@ -1,3 +1,6 @@
+import type { RegistrationResponseJSON } from '@simplewebauthn/server';
+import { ID } from '@vendure/core';
+
 /**
  * Options for {@link PasskeyAuthPlugin.init}.
  *
@@ -32,3 +35,26 @@ export type ResolvedPasskeyAuthPluginOptions = Required<Omit<PasskeyAuthPluginOp
     Pick<PasskeyAuthPluginOptions, 'origins'>;
 
 export type PasskeyChallengeType = 'registration' | 'authentication';
+
+/**
+ * Adds a passkey: the browser's response to the registration options.
+ *
+ * @category Services
+ */
+export interface RegisterPasskeyInput {
+    response: RegistrationResponseJSON;
+    /** Defaults to `'Passkey'`. */
+    name?: string | null;
+    /** Needed unless `requirePasswordToRegister` is off. */
+    currentPassword?: string | null;
+}
+
+/**
+ * Renames a passkey.
+ *
+ * @category Services
+ */
+export interface UpdatePasskeyInput {
+    id: ID;
+    name: string;
+}

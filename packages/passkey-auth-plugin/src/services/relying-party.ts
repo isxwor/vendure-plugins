@@ -1,10 +1,20 @@
 import { Request } from 'express';
 
+/**
+ * The relying party a passkey ceremony runs for.
+ *
+ * @category Services
+ */
 export interface RelyingParty {
     /** The host name passkeys are bound to. */
     rpId: string;
     /** The exact origin the browser reports in `clientDataJSON`. */
     origin: string;
+}
+
+/** The relying party for an origin: its host name is the relying party ID. */
+export function relyingPartyFromOrigin(origin: string): RelyingParty {
+    return { rpId: new URL(origin).hostname, origin };
 }
 
 /**
@@ -22,22 +32,16 @@ export function resolveRelyingParty(
     if (!req || !originHeader) {
         return undefined;
     }
-    let url: URL;
-    try {
-        url = new URL(originHeader);
-    } catch {
+    const origin = safeOrigin(originHeader);
+    if (!origin) {
         return undefined;
     }
-    const origin = url.origin;
+    const rp = relyingPartyFromOrigin(origin);
     if (allowedOrigins?.length) {
-        const allowed = allowedOrigins.map(o => safeOrigin(o)).filter((o): o is string => !!o);
-        if (!allowed.includes(origin)) {
-            return undefined;
-        }
-    } else if (url.hostname !== req.hostname) {
-        return undefined;
+        const allowed = allowedOrigins.map(safeOrigin).filter((o): o is string => !!o);
+        return allowed.includes(origin) ? rp : undefined;
     }
-    return { rpId: url.hostname, origin };
+    return rp.rpId === req.hostname ? rp : undefined;
 }
 
 function safeOrigin(value: string): string | undefined {

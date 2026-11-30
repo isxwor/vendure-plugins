@@ -19,25 +19,29 @@ import {
     Logger,
     NATIVE_AUTH_STRATEGY_NAME,
     NativeAuthenticationStrategy,
+    patchEntity,
     RequestContext,
     TransactionalConnection,
     User,
     UserInputError,
 } from '@vendure/core';
-import { IsNull, LessThan } from 'typeorm';
 
 import { loggerCtx, PASSKEY_AUTH_PLUGIN_OPTIONS } from '../constants';
-import { PasskeyChallenge } from '../entities/passkey-challenge.entity';
 import { PasskeyCredential } from '../entities/passkey-credential.entity';
-import { PasskeyChallengeType, ResolvedPasskeyAuthPluginOptions } from '../types';
+import { RegisterPasskeyInput, ResolvedPasskeyAuthPluginOptions, UpdatePasskeyInput } from '../types';
 
-import { RelyingParty, resolveRelyingParty } from './relying-party';
+import { PasskeyChallengeService } from './passkey-challenge.service';
+import { RelyingParty, relyingPartyFromOrigin, resolveRelyingParty } from './relying-party';
 
 const MAX_NAME_LENGTH = 100;
+const DEFAULT_NAME = 'Passkey';
 
 /**
- * Issues passkey registration and sign-in options, verifies the browser's responses, and manages
- * the signed-in User's passkeys. Every method that takes no User acts on `ctx.activeUserId`.
+ * Manages Users' passkeys and runs the WebAuthn ceremonies: registration (adding a passkey) and
+ * authentication (signing in with one).
+ *
+ * Methods that act on a User's passkeys take that User's id and only ever touch their rows; the
+ * Admin API passes the signed-in User's id.
  *
  * @category Services
  */
@@ -49,22 +53,25 @@ export class PasskeyService {
         private connection: TransactionalConnection,
         private administratorService: AdministratorService,
         private configService: ConfigService,
+        private challengeService: PasskeyChallengeService,
     ) {}
 
-    /** The passkeys of the signed-in User, newest first. */
-    async findOwn(ctx: RequestContext): Promise<PasskeyCredential[]> {
-        const userId = this.requireUserId(ctx);
-        return this.credentials(ctx).find({ where: { userId }, order: { createdAt: 'DESC' } });
+    /** A User's passkeys, newest first. */
+    findAllByUserId(ctx: RequestContext, userId: ID): Promise<PasskeyCredential[]> {
+        return this.repository(ctx).find({ where: { userId }, order: { createdAt: 'DESC' } });
     }
 
-    async generateRegistrationOptions(ctx: RequestContext): Promise<PublicKeyCredentialCreationOptionsJSON> {
-        const userId = this.requireUserId(ctx);
+    /** Options for `navigator.credentials.create()`. The User must be an Administrator. */
+    async generateRegistrationOptions(
+        ctx: RequestContext,
+        userId: ID,
+    ): Promise<PublicKeyCredentialCreationOptionsJSON> {
         const administrator = await this.administratorService.findOneByUserId(ctx, userId);
         if (!administrator) {
             throw new ForbiddenError();
         }
-        const rp = this.requireRelyingParty(ctx);
-        const existing = await this.credentials(ctx).find({ where: { userId, rpId: rp.rpId } });
+        const rp = this.requestRelyingParty(ctx);
+        const existing = await this.repository(ctx).find({ where: { userId, rpId: rp.rpId } });
 
         const options = await generateRegistrationOptions({
             rpName: this.options.rpName,
@@ -73,251 +80,189 @@ export class PasskeyService {
             userDisplayName: `${administrator.firstName} ${administrator.lastName}`.trim(),
             userID: isoUint8Array.fromUTF8String(String(userId)),
             attestationType: 'none',
-            excludeCredentials: existing.map(c => ({
-                id: c.credentialId,
-                transports: c.transports ?? undefined,
-            })),
+            excludeCredentials: existing.map(c => ({ id: c.credentialId, transports: c.transports ?? undefined })),
             authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
         });
-        await this.saveChallenge(ctx, options.challenge, 'registration', rp, userId);
+        await this.challengeService.issue(ctx, {
+            challenge: options.challenge,
+            type: 'registration',
+            origin: rp.origin,
+            userId,
+        });
         return options;
     }
 
-    async verifyRegistration(
-        ctx: RequestContext,
-        response: RegistrationResponseJSON,
-        name: string | undefined | null,
-        currentPassword: string | undefined | null,
-    ): Promise<PasskeyCredential> {
-        const userId = this.requireUserId(ctx);
-        if (this.options.requirePasswordToRegister) {
-            const passwordOk =
-                !!currentPassword &&
-                (await this.nativeStrategy().verifyUserPassword(ctx, userId, currentPassword));
-            if (!passwordOk) {
-                throw new UserInputError('The current password is incorrect');
-            }
-        }
+    /** Verifies the browser's response to the registration options and stores the passkey. */
+    async register(ctx: RequestContext, userId: ID, input: RegisterPasskeyInput): Promise<PasskeyCredential> {
+        await this.assertCurrentPassword(ctx, userId, input.currentPassword);
 
-        const challenge = await this.takeChallenge(ctx, 'registration', {
-            challenge: this.challengeOf(response),
+        const challenge = await this.challengeService.consume(ctx, 'registration', {
+            challenge: challengeOf(input.response),
             userId,
         });
         if (!challenge) {
             throw new UserInputError('The passkey request has expired. Please try again.');
         }
+        const rp = relyingPartyFromOrigin(challenge.origin);
 
-        let verification;
-        try {
-            verification = await verifyRegistrationResponse({
-                response,
-                expectedChallenge: challenge.challenge,
-                expectedOrigin: challenge.origin,
-                expectedRPID: challenge.rpId,
-                requireUserVerification: true,
-            });
-        } catch (e: any) {
-            Logger.warn(`Passkey registration failed for user ${userId}: ${e?.message}`, loggerCtx);
-            throw new UserInputError('The passkey could not be verified');
-        }
-        if (!verification.verified) {
+        const verification = await verifyRegistrationResponse({
+            response: input.response,
+            expectedChallenge: challenge.challenge,
+            expectedOrigin: rp.origin,
+            expectedRPID: rp.rpId,
+            requireUserVerification: true,
+        }).catch((e: Error) => {
+            Logger.warn(`Passkey registration failed for user ${userId}: ${e.message}`, loggerCtx);
+            return undefined;
+        });
+        if (!verification?.verified) {
             throw new UserInputError('The passkey could not be verified');
         }
 
         const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
-        const existing = await this.credentials(ctx).findOne({ where: { credentialId: credential.id } });
-        if (existing) {
+        if (await this.repository(ctx).exists({ where: { credentialId: credential.id } })) {
             throw new UserInputError('This passkey is already registered');
         }
-        return this.credentials(ctx).save(
+        const name = cleanName(input.name) ?? DEFAULT_NAME;
+        const passkey = await this.repository(ctx).save(
             new PasskeyCredential({
                 credentialId: credential.id,
                 userId,
                 publicKey: isoBase64URL.fromBuffer(credential.publicKey),
                 counter: credential.counter,
-                transports: response.response.transports ?? credential.transports ?? null,
+                transports: input.response.response.transports ?? credential.transports ?? null,
                 deviceType: credentialDeviceType,
                 backedUp: credentialBackedUp,
-                rpId: challenge.rpId,
-                name: this.cleanName(name) ?? 'Passkey',
+                rpId: rp.rpId,
+                name,
                 lastUsedAt: null,
             }),
         );
+        return passkey;
     }
 
-    async rename(ctx: RequestContext, id: ID, name: string): Promise<PasskeyCredential> {
-        const credential = await this.findOwnById(ctx, id);
-        const cleaned = this.cleanName(name);
-        if (!cleaned) {
+    /** Renames one of a User's passkeys. */
+    async update(ctx: RequestContext, userId: ID, input: UpdatePasskeyInput): Promise<PasskeyCredential> {
+        const name = cleanName(input.name);
+        if (!name) {
             throw new UserInputError('The name must not be empty');
         }
-        credential.name = cleaned;
-        return this.credentials(ctx).save(credential);
+        const passkey = await this.getOwned(ctx, userId, input.id);
+        return this.repository(ctx).save(patchEntity(passkey, { name }));
     }
 
-    async delete(ctx: RequestContext, id: ID): Promise<boolean> {
-        const credential = await this.findOwnById(ctx, id);
-        await this.credentials(ctx).remove(credential);
-        return true;
+    /** Deletes one of a User's passkeys. */
+    async delete(ctx: RequestContext, userId: ID, id: ID): Promise<void> {
+        const passkey = await this.getOwned(ctx, userId, id);
+        await this.repository(ctx).remove(passkey);
     }
 
-    async deleteAllForUser(ctx: RequestContext, userId: ID): Promise<void> {
-        await this.credentials(ctx).delete({ userId });
+    /** Deletes all of a User's passkeys. */
+    async deleteAllByUserId(ctx: RequestContext, userId: ID): Promise<void> {
+        await this.repository(ctx).delete({ userId });
     }
 
+    /**
+     * Options for `navigator.credentials.get()`, and the challenge id to send back with the
+     * response. No User is needed: the authenticator offers the passkeys it holds for this host.
+     */
     async generateAuthenticationOptions(
         ctx: RequestContext,
     ): Promise<{ challengeId: ID; options: PublicKeyCredentialRequestOptionsJSON }> {
-        const rp = this.requireRelyingParty(ctx);
-        // No allowCredentials: the authenticator offers the passkeys it holds for this host,
-        // so the User does not have to type a username first.
+        const rp = this.requestRelyingParty(ctx);
         const options = await generateAuthenticationOptions({ rpID: rp.rpId, userVerification: 'required' });
-        const challenge = await this.saveChallenge(ctx, options.challenge, 'authentication', rp, null);
+        const challenge = await this.challengeService.issue(ctx, {
+            challenge: options.challenge,
+            type: 'authentication',
+            origin: rp.origin,
+            userId: null,
+        });
         return { challengeId: challenge.id, options };
     }
 
     /**
-     * Checks a sign-in response. Returns the User it belongs to, or `false` when the passkey,
-     * challenge or signature does not check out. The challenge is used up either way.
+     * Verifies a sign-in response. Returns the User the passkey belongs to, or `false` when the
+     * challenge, passkey or signature does not check out. The challenge is used up either way.
      */
-    async verifyAuthentication(
+    async authenticate(
         ctx: RequestContext,
         challengeId: ID,
         response: AuthenticationResponseJSON,
     ): Promise<User | false> {
-        const challenge = await this.takeChallenge(ctx, 'authentication', { id: challengeId });
+        const challenge = await this.challengeService.consume(ctx, 'authentication', {
+            id: challengeId,
+            userId: null,
+        });
         if (!challenge) {
             return false;
         }
-        const credential = await this.credentials(ctx).findOne({
-            where: { credentialId: response?.id, rpId: challenge.rpId },
+        const rp = relyingPartyFromOrigin(challenge.origin);
+        const passkey = await this.repository(ctx).findOne({
+            where: { credentialId: response?.id, rpId: rp.rpId },
             relations: { user: true },
         });
-        if (!credential || credential.user.deletedAt) {
+        if (!passkey || passkey.user.deletedAt) {
             return false;
         }
-        const administrator = await this.administratorService.findOneByUserId(ctx, credential.userId);
-        if (!administrator) {
-            return false;
-        }
-
-        let verification;
-        try {
-            verification = await verifyAuthenticationResponse({
-                response,
-                expectedChallenge: challenge.challenge,
-                expectedOrigin: challenge.origin,
-                expectedRPID: challenge.rpId,
-                credential: {
-                    id: credential.credentialId,
-                    publicKey: isoBase64URL.toBuffer(credential.publicKey),
-                    counter: credential.counter,
-                    transports: credential.transports ?? undefined,
-                },
-                requireUserVerification: true,
-            });
-        } catch (e: any) {
-            Logger.warn(`Passkey sign-in failed for credential ${credential.id}: ${e?.message}`, loggerCtx);
-            return false;
-        }
-        if (!verification.verified) {
+        if (!(await this.administratorService.findOneByUserId(ctx, passkey.userId))) {
             return false;
         }
 
-        credential.counter = verification.authenticationInfo.newCounter;
-        credential.backedUp = verification.authenticationInfo.credentialBackedUp;
-        credential.lastUsedAt = new Date();
-        await this.credentials(ctx).save(credential);
-        return credential.user;
+        const verification = await verifyAuthenticationResponse({
+            response,
+            expectedChallenge: challenge.challenge,
+            expectedOrigin: rp.origin,
+            expectedRPID: rp.rpId,
+            credential: {
+                id: passkey.credentialId,
+                publicKey: isoBase64URL.toBuffer(passkey.publicKey),
+                counter: passkey.counter,
+                transports: passkey.transports ?? undefined,
+            },
+            requireUserVerification: true,
+        }).catch((e: Error) => {
+            Logger.warn(`Passkey sign-in failed for passkey ${passkey.id}: ${e.message}`, loggerCtx);
+            return undefined;
+        });
+        if (!verification?.verified) {
+            return false;
+        }
+
+        await this.repository(ctx).save(
+            patchEntity(passkey, {
+                counter: verification.authenticationInfo.newCounter,
+                backedUp: verification.authenticationInfo.credentialBackedUp,
+                lastUsedAt: new Date(),
+            }),
+        );
+        return passkey.user;
     }
 
-    private async findOwnById(ctx: RequestContext, id: ID): Promise<PasskeyCredential> {
-        const userId = this.requireUserId(ctx);
-        const credential = await this.credentials(ctx).findOne({ where: { id, userId } });
-        if (!credential) {
+    private async getOwned(ctx: RequestContext, userId: ID, id: ID): Promise<PasskeyCredential> {
+        const passkey = await this.repository(ctx).findOne({ where: { id, userId } });
+        if (!passkey) {
             // Someone else's passkey is reported the same as a missing one.
             throw new EntityNotFoundError('PasskeyCredential', id);
         }
-        return credential;
+        return passkey;
     }
 
-    private async saveChallenge(
-        ctx: RequestContext,
-        value: string,
-        type: PasskeyChallengeType,
-        rp: RelyingParty,
-        userId: ID | null,
-    ): Promise<PasskeyChallenge> {
-        const repo = this.connection.getRepository(ctx, PasskeyChallenge);
-        await repo.delete({ expiresAt: LessThan(new Date()) });
-        return repo.save(
-            new PasskeyChallenge({
-                challenge: value,
-                type,
-                userId,
-                rpId: rp.rpId,
-                origin: rp.origin,
-                expiresAt: new Date(Date.now() + this.options.challengeTtlMs),
-            }),
-        );
-    }
-
-    /**
-     * Finds an unexpired challenge and deletes it, so it cannot be used twice. When two requests
-     * race for the same challenge, only the one whose delete removed the row gets it.
-     */
-    private async takeChallenge(
-        ctx: RequestContext,
-        type: PasskeyChallengeType,
-        where: { id?: ID; challenge?: string; userId?: ID },
-    ): Promise<PasskeyChallenge | undefined> {
-        if (where.id == null && !where.challenge) {
-            return undefined;
+    private async assertCurrentPassword(ctx: RequestContext, userId: ID, password?: string | null) {
+        if (!this.options.requirePasswordToRegister) {
+            return;
         }
-        const repo = this.connection.getRepository(ctx, PasskeyChallenge);
-        const challenge = await repo.findOne({
-            where: {
-                type,
-                ...(where.id != null ? { id: where.id } : {}),
-                ...(where.challenge ? { challenge: where.challenge } : {}),
-                userId: where.userId ?? IsNull(),
-            },
-        });
-        if (!challenge) {
-            return undefined;
-        }
-        const result = await repo.delete({ id: challenge.id });
-        // sql.js does not report affected rows; Postgres does.
-        if (result.affected === 0) {
-            return undefined;
-        }
-        if (challenge.expiresAt.getTime() < Date.now()) {
-            return undefined;
-        }
-        return challenge;
-    }
-
-    private challengeOf(response: RegistrationResponseJSON): string | undefined {
-        try {
-            return decodeClientDataJSON(response.response.clientDataJSON).challenge;
-        } catch {
-            return undefined;
+        const ok = !!password && (await this.nativeStrategy().verifyUserPassword(ctx, userId, password));
+        if (!ok) {
+            throw new UserInputError('The current password is incorrect');
         }
     }
 
-    private requireRelyingParty(ctx: RequestContext): RelyingParty {
+    private requestRelyingParty(ctx: RequestContext): RelyingParty {
         const rp = resolveRelyingParty(ctx.req, this.options.origins);
         if (!rp) {
             throw new ForbiddenError();
         }
         return rp;
-    }
-
-    private requireUserId(ctx: RequestContext): ID {
-        if (ctx.activeUserId == null) {
-            throw new ForbiddenError();
-        }
-        return ctx.activeUserId;
     }
 
     /**
@@ -334,12 +279,19 @@ export class PasskeyService {
         return strategy as Pick<NativeAuthenticationStrategy, 'verifyUserPassword'>;
     }
 
-    private cleanName(name: string | undefined | null): string | undefined {
-        const trimmed = name?.trim().slice(0, MAX_NAME_LENGTH);
-        return trimmed || undefined;
-    }
-
-    private credentials(ctx: RequestContext) {
+    private repository(ctx: RequestContext) {
         return this.connection.getRepository(ctx, PasskeyCredential);
     }
+}
+
+function challengeOf(response: RegistrationResponseJSON): string | undefined {
+    try {
+        return decodeClientDataJSON(response.response.clientDataJSON).challenge;
+    } catch {
+        return undefined;
+    }
+}
+
+function cleanName(name: string | null | undefined): string | undefined {
+    return name?.trim().slice(0, MAX_NAME_LENGTH) || undefined;
 }
