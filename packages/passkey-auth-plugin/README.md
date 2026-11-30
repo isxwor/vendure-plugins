@@ -151,6 +151,42 @@ mutation SignInWithPasskey($challengeId: ID!, $response: String!) {
 `response` is a JSON string rather than `JSON`, because Vendure builds authentication input types on
 their own, where the `JSON` scalar is not available.
 
+## Events
+
+`PasskeyEvent` is published when a User adds (`created`), renames (`updated`) or deletes (`deleted`)
+one of their passkeys. Use it for security notifications, such as "A passkey was added to your
+account". `event.entity.userId` is the owner.
+
+```ts
+import { AdministratorService } from '@vendure/core';
+import { EmailEventListener } from '@vendure/email-plugin';
+import { PasskeyEvent } from 'vendure-plugin-passkey-auth';
+
+export const passkeyAddedHandler = new EmailEventListener('passkey-added')
+    .on(PasskeyEvent)
+    .filter(event => event.type === 'created')
+    .loadData(async ({ event, injector }) => {
+        const administrator = await injector
+            .get(AdministratorService)
+            .findOneByUserId(event.ctx, event.entity.userId);
+        return { administrator };
+    })
+    .setRecipient(event => event.data.administrator?.emailAddress ?? '')
+    .setFrom('{{ fromAddress }}')
+    .setSubject('A passkey was added to your account')
+    .setTemplateVars(event => ({ passkeyName: event.entity.name }));
+```
+
+Signing in with a passkey publishes the core `AttemptedLoginEvent` (with strategy `'passkey'`) and
+`LoginEvent`. Passkeys removed because their Administrator was deleted publish no event.
+
+## Services
+
+`PasskeyService` is exported for use in your own plugins. Its methods take the User whose passkeys
+they act on, e.g. `findAllByUserId(ctx, userId)`, `register(ctx, userId, input)`,
+`update(ctx, userId, input)` and `delete(ctx, userId, id)`; check access before passing a User other
+than the signed-in one.
+
 ## Security
 
 - Every operation except `generatePasskeyAuthenticationOptions` needs a session and acts only on the
@@ -171,6 +207,18 @@ their own, where the `JSON` scalar is not available.
 If another plugin wraps the `native` (password) strategy, for example for two-factor authentication,
 keep the wrapper's `name` as `'native'` and expose `verifyUserPassword`: this plugin finds the
 password strategy by name to check the current password.
+
+## Upgrading
+
+### From 0.1.x
+
+`passkey_challenge` changes: the `rpId` column is dropped (it is derived from `origin`), `challenge`
+gets a unique index, and `userId` gets a foreign key to `user`. Generate and run a migration. The
+table only holds short-lived challenges, so no data needs to be kept.
+
+`PasskeyService` methods were renamed and now take the User's id: `findOwn` → `findAllByUserId`,
+`verifyRegistration` → `register`, `rename` → `update`, `verifyAuthentication` → `authenticate`,
+`deleteAllForUser` → `deleteAllByUserId`. The GraphQL API is unchanged.
 
 ## Compatibility
 
