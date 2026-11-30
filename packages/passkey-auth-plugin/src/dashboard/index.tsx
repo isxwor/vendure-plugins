@@ -1,7 +1,7 @@
 import { defineDashboardExtension } from '@vendure/dashboard';
 
-import { PasskeyLoginButton } from './passkey-login-button';
-import { PasskeyManagerBlock } from './passkey-manager-block';
+import { PasskeyLoginButton } from './components/passkey-login-button';
+import { PasskeysBlock } from './components/passkeys-block';
 
 defineDashboardExtension({
   login: {
@@ -16,7 +16,7 @@ defineDashboardExtension({
         column: 'side',
         position: { blockId: 'auth-methods', order: 'after' },
       },
-      component: PasskeyManagerBlock,
+      component: PasskeysBlock,
     },
   ],
 });
