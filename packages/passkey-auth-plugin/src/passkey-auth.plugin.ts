@@ -33,6 +33,7 @@ import { PasskeyAuthPluginOptions, ResolvedPasskeyAuthPluginOptions } from './ty
         PasskeyService,
         PasskeyChallengeService,
     ],
+    exports: [PasskeyService],
     adminApiExtensions: {
         schema: adminApiExtensions,
         resolvers: [PasskeyAdminResolver],
