@@ -83,7 +83,10 @@ export class PasskeyService {
             userDisplayName: `${administrator.firstName} ${administrator.lastName}`.trim(),
             userID: isoUint8Array.fromUTF8String(String(userId)),
             attestationType: 'none',
-            excludeCredentials: existing.map(c => ({ id: c.credentialId, transports: c.transports ?? undefined })),
+            excludeCredentials: existing.map(c => ({
+                id: c.credentialId,
+                transports: c.transports ?? undefined,
+            })),
             authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
         });
         await this.challengeService.issue(ctx, {
@@ -160,7 +163,6 @@ export class PasskeyService {
     /** Deletes one of a User's passkeys. */
     async delete(ctx: RequestContext, userId: ID, id: ID): Promise<void> {
         const passkey = await this.getOwned(ctx, userId, id);
-        // remove() clears the id, so keep a copy for the event.
         const deleted = new PasskeyCredential(passkey);
         await this.repository(ctx).remove(passkey);
         await this.eventBus.publish(new PasskeyEvent(ctx, deleted, 'deleted', id));

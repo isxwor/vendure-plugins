@@ -18,10 +18,6 @@ export class PasskeyCredential extends VendureEntity {
     @Column('varchar')
     credentialId: string;
 
-    /**
-     * The owner. `user` and `userId` map to the same `userId` column: the relation adds the
-     * foreign key (rows go when the User is deleted), the id gives the column without a join.
-     */
     @ManyToOne(() => User, { onDelete: 'CASCADE', nullable: false })
     user: User;
 

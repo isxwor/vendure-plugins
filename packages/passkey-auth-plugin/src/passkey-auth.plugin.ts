@@ -39,7 +39,6 @@ import { PasskeyAuthPluginOptions, ResolvedPasskeyAuthPluginOptions } from './ty
         resolvers: [PasskeyAdminResolver],
     },
     configuration: config => {
-        // Vendure may run this more than once in a process: add the strategy only once.
         const strategies = config.authOptions.adminAuthenticationStrategy;
         if (!strategies.some(s => s.name === PASSKEY_STRATEGY_NAME)) {
             strategies.push(new PasskeyAuthenticationStrategy());

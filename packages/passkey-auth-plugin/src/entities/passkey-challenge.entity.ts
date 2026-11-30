@@ -23,21 +23,14 @@ export class PasskeyChallenge extends VendureEntity {
     @Column('varchar')
     type: PasskeyChallengeType;
 
-    /**
-     * The User adding a passkey. Unset for sign-in, where the User is not known yet.
-     * `user` and `userId` map to the same `userId` column: the relation adds the foreign key,
-     * the id gives the column without a join.
-     */
+    /** The User adding a passkey. Unset for sign-in. */
     @ManyToOne(() => User, { onDelete: 'CASCADE', nullable: true })
     user: User | null;
 
     @EntityId({ nullable: true })
     userId: ID | null;
 
-    /**
-     * The exact origin the options were issued for. The relying party ID is its host name, so it
-     * is derived rather than stored.
-     */
+    /** The origin the options were issued for; its host name is the relying party ID. */
     @Column('varchar')
     origin: string;
 

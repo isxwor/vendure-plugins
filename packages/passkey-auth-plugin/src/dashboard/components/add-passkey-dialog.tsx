@@ -29,7 +29,6 @@ export function AddPasskeyDialog({ open, onOpenChange }: AddPasskeyDialogProps) 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        {/* Content unmounts when the dialog closes, so the form (and the password) starts empty each time. */}
         <AddPasskeyForm onAdded={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
