@@ -8,6 +8,7 @@ import {
     DEFAULT_RP_NAME,
     loggerCtx,
     PASSKEY_AUTH_PLUGIN_OPTIONS,
+    PASSKEY_STRATEGY_NAME,
 } from './constants';
 import { PasskeyChallenge } from './entities/passkey-challenge.entity';
 import { PasskeyCredential } from './entities/passkey-credential.entity';
@@ -37,7 +38,11 @@ import { PasskeyAuthPluginOptions, ResolvedPasskeyAuthPluginOptions } from './ty
         resolvers: [PasskeyAdminResolver],
     },
     configuration: config => {
-        config.authOptions.adminAuthenticationStrategy.push(new PasskeyAuthenticationStrategy());
+        // Vendure may run this more than once in a process: add the strategy only once.
+        const strategies = config.authOptions.adminAuthenticationStrategy;
+        if (!strategies.some(s => s.name === PASSKEY_STRATEGY_NAME)) {
+            strategies.push(new PasskeyAuthenticationStrategy());
+        }
         return config;
     },
     dashboard: './dashboard/index.tsx',
